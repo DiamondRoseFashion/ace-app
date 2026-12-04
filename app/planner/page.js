@@ -229,7 +229,8 @@ export default function PlannerPage() {
     setPageError('');
     let q = supabase.from('meetings').select(SELECT)
       .gte('meeting_date', rangeFrom).lte('meeting_date', rangeTo);
-    if (!isManager) q = q.or(`assigned_to.eq.${me.id},created_by.eq.${me.id}`); // mine + the ones I gave others
+    // "Mine" = meetings given to me + the ones I gave others
+    if (!isManager || effectiveWho === 'mine') q = q.or(`assigned_to.eq.${me.id},created_by.eq.${me.id}`);
     else if (filterId) q = q.eq('assigned_to', filterId);
     const { data, error } = await q;
     if (error) { setPageError(friendlyDbError(error.message)); setLoading(false); return; }
@@ -571,7 +572,7 @@ export default function PlannerPage() {
 
   const rowProps = {
     onToggle: toggleDone, onOpen: openEdit, defaultReminder: me.reminder_default_minutes, meId: me.id, nowMs,
-    onDelete: deleteOne, canDelete: canDeleteMeeting, showOthers: !isManager,
+    onDelete: deleteOne, canDelete: canDeleteMeeting, showOthers: !isManager || effectiveWho === 'mine',
     selectMode, selectedIds, onSelect: toggleSelect,
   };
 
@@ -762,7 +763,7 @@ export default function PlannerPage() {
                           {m.start_time && <span className="wi-time">{formatTime(m.start_time)}</span>}
                           <span className="wi-title">{meetingTitle(m)}</span>
                           {st !== 'pending' && st !== 'completed' && <span className={`pill-status ps-${st}`}>{statusLabel(st)}</span>}
-                          {(showAssignee || (!isManager && m.assigned_to !== me.id)) && m.assignee?.full_name && <span className="wi-who">{m.assignee.full_name}</span>}
+                          {(showAssignee || ((!isManager || effectiveWho === 'mine') && m.assigned_to !== me.id)) && m.assignee?.full_name && <span className="wi-who">{m.assignee.full_name}</span>}
                         </button>
                       );
                     })}
