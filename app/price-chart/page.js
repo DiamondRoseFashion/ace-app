@@ -27,18 +27,18 @@ const BUCKET = 'costing-images';
 
 // the table columns (Sl No, Image and the buttons are added around these)
 const COLS = [
-  { k: 'make', label: 'Make', w: 120 },
-  { k: 'code', label: 'Code', w: 140, mono: true },
-  { k: 'model', label: 'Model', w: 120 },
-  { k: 'item_type', label: 'Type', w: 170 },
-  { k: 'wattage', label: 'Wattage', w: 90 },
-  { k: 'lumen', label: 'Lumen', w: 95 },
-  { k: 'dimension', label: 'Dimension', w: 130 },
-  { k: 'cct', label: 'CCT', w: 85 },
-  { k: 'housing', label: 'Housing', w: 120 },
-  { k: 'diffuser', label: 'Diffuser', w: 105 },
-  { k: 'ip', label: 'IP', w: 70 },
-  { k: 'driver', label: 'LED Driver', w: 100 },
+  { k: 'make', label: 'Make', w: '5.5%' },
+  { k: 'code', label: 'Code', w: '7%', mono: true },
+  { k: 'model', label: 'Model', w: '5.5%' },
+  { k: 'item_type', label: 'Type', w: '8%' },
+  { k: 'wattage', label: 'Wattage', w: '4.5%' },
+  { k: 'lumen', label: 'Lumen', w: '5%' },
+  { k: 'dimension', label: 'Dimension', w: '7%' },
+  { k: 'cct', label: 'CCT', w: '4.5%' },
+  { k: 'housing', label: 'Housing', w: '6.5%' },
+  { k: 'diffuser', label: 'Diffuser', w: '5%' },
+  { k: 'ip', label: 'IP', w: '3.5%' },
+  { k: 'driver', label: 'LED Driver', w: '4.5%' },
 ];
 
 const blankForm = {
@@ -228,9 +228,9 @@ export default function PriceChartPage() {
           <div className="pc-wrap">
             <table className="pc-table">
               <colgroup>
-                <col style={{ width: 56 }} />
+                <col style={{ width: '3%' }} />
                 {COLS.map((c) => <col key={c.k} style={{ width: c.w }} />)}
-                <col style={{ width: 84 }} /><col style={{ width: 300 }} /><col style={{ width: 130 }} /><col style={{ width: 170 }} />
+                <col style={{ width: '5%' }} /><col style={{ width: '10.5%' }} /><col style={{ width: '6%' }} /><col style={{ width: '7%' }} />
               </colgroup>
               <thead>
                 <tr>
@@ -272,7 +272,7 @@ export default function PriceChartPage() {
                         </td>
                         <td className="pc-desc" title={p.description}>{p.description || '—'}</td>
                         <td className="pc-num">{priceText(p.price, p.currency)}</td>
-                        <td className="pc-actions">
+                        <td className="pc-actions pc-rowbtns">
                           {confirmDel === p.key ? (
                             <>
                               <button type="button" className="btn btn-danger" onClick={() => deleteProduct(p)} disabled={busy}>Yes, delete</button>
@@ -280,12 +280,16 @@ export default function PriceChartPage() {
                             </>
                           ) : (
                             <>
-                              <button type="button" className="btn btn-ghost" onClick={() => toggleHistory(p.key)} aria-expanded={open}>
-                                <Icon name="clock" size={14} className="ii" />History{p.history.length ? ` (${p.history.length})` : ''}
+                              <button type="button" className="btn btn-ghost" onClick={() => toggleHistory(p.key)} aria-expanded={open} title="Purchase history">
+                                <Icon name="clock" size={13} className="ii" />History{p.history.length ? ` ${p.history.length}` : ''}
                               </button>
-                              <button type="button" className="btn btn-ghost" onClick={() => edit(p)} title="Edit item" aria-label="Edit item"><Icon name="pencil" size={14} className="ii only" /></button>
+                              <button type="button" className="btn btn-ghost" onClick={() => edit(p)} title="Edit item" aria-label="Edit item">
+                                <Icon name="pencil" size={13} className="ii" />Edit
+                              </button>
                               {p.source === 'manual' && (
-                                <button type="button" className="btn btn-ghost danger-text" onClick={() => { setConfirmDel(p.key); setErr(''); }} title="Delete" aria-label="Delete"><Icon name="trash" size={14} className="ii only" /></button>
+                                <button type="button" className="btn btn-ghost danger-text" onClick={() => { setConfirmDel(p.key); setErr(''); }} title="Delete" aria-label="Delete">
+                                  <Icon name="trash" size={13} className="ii" />Delete
+                                </button>
                               )}
                             </>
                           )}
