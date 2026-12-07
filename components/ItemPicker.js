@@ -12,7 +12,7 @@
 //    Model, Image and the Description made from the choices.
 import { useEffect, useRef, useState } from 'react';
 import { shrinkToLimit } from '@/lib/shrinkImage';
-import { VARIANT_FIELDS, addTo, hasValue, buildDescription } from '@/lib/costingItems';
+import { VARIANT_FIELDS, LED_DRIVERS, addTo, hasValue, buildDescription } from '@/lib/costingItems';
 
 const BUCKET = 'costing-images';
 const MAX_IMAGE_BYTES = 300 * 1024;
@@ -30,6 +30,7 @@ function firstPick(item, initial) {
       ? list.find((x) => x.toLowerCase() === String(initial[f.key]).toLowerCase())
       : (list[0] || '');
   }
+  p.driver = LED_DRIVERS.includes(initial?.driver) ? initial.driver : ''; // none unless chosen
   return p;
 }
 
@@ -195,6 +196,13 @@ export default function ItemPicker({ supabase, code, item, initialPick, onCancel
           {single('housing', 'Housing', 'e.g. Polycarbonate')}
           {single('diffuser', 'Diffuser', 'e.g. PC Opal')}
           {variant(field('ip'))}
+          <label className="ip-field">
+            <span>LED Driver</span>
+            <select value={pick.driver || ''} onChange={(e) => setPick((p) => ({ ...p, driver: e.target.value }))}>
+              <option value="">— None —</option>
+              {LED_DRIVERS.map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </label>
           <div className="ip-field">
             <span>Image</span>
             <div className="ip-img-row">
