@@ -34,12 +34,12 @@ function firstPick(item, initial) {
   return p;
 }
 
-export default function ItemPicker({ supabase, code, item, initialPick, onCancel, onDone }) {
+export default function ItemPicker({ supabase, code, item, initialPick, startEditing = false, onCancel, onDone }) {
   const isNew = !item;
   const [form, setForm] = useState(() => (item ? { ...blankItem(code), ...item } : blankItem(code)));
   const [pick, setPick] = useState(() => firstPick(item, initialPick));
   const [typing, setTyping] = useState({}); // variation key → text being typed
-  const [editing, setEditing] = useState(isNew);
+  const [editing, setEditing] = useState(isNew || startEditing);
   const [imgUrl, setImgUrl] = useState('');
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -169,10 +169,10 @@ export default function ItemPicker({ supabase, code, item, initialPick, onCancel
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) onCancel(); }}>
-      <div className="card modal ip-modal" role="dialog" aria-modal="true" aria-label={isNew ? 'Create an item' : 'Select options'}>
+      <div className="card modal ip-modal" role="dialog" aria-modal="true" aria-label={isNew ? 'Create an item' : startEditing ? 'Edit item' : 'Select options'}>
         <div className="modal-head">
           <div>
-            <h2>{isNew ? 'Create an item' : 'Select options'}</h2>
+            <h2>{isNew ? 'Create an item' : startEditing ? 'Edit item' : 'Select options'}</h2>
             <div className="ip-code">Code: <strong>{code}</strong></div>
           </div>
           <button type="button" className="reminder-x" aria-label="Close" onClick={onCancel} disabled={saving}>✕</button>

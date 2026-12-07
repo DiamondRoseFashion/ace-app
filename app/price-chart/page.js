@@ -1,21 +1,51 @@
 'use client';
 
-// Price Chart (sidebar): a list of products – Sl No, Make, Model, Code,
-// Price – and under each product its Purchase history (Date, Quotation
-// reference, Unit rate, Qty). Same access as costing sheets
-// (admin + costing_access people).
+// Price Chart (sidebar): every product with the same headings as the
+// costing item pop-up – Make, Code, Model, Type, Wattage, Lumen,
+// Dimension, CCT, Housing, Diffuser, IP, LED Driver, Image, Description –
+// and its Price. Each product has a Purchase history (Date, Quotation
+// reference, Unit rate, Qty).
+// Products come in by themselves from the costing sheets (see
+// lib/priceChart.js); more can be added by hand. Same access as costing
+// sheets (admin + costing_access people).
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabaseClient';
 import Sidebar from '@/components/Sidebar';
 import DateInput from '@/components/DateInput';
+import ItemPicker from '@/components/ItemPicker';
 import Icon from '@/components/Icon';
 import { money } from '@/lib/costing';
 import { fmtDate } from '@/lib/dates';
+import { shrinkToLimit } from '@/lib/shrinkImage';
+import { LED_DRIVERS, buildDescription } from '@/lib/costingItems';
+import { buildProducts } from '@/lib/priceChart';
 
-const blankItem = { make: '', model: '', code: '', price: '' };
+const BUCKET = 'costing-images';
+
+// the table columns (Sl No, Image and the buttons are added around these)
+const COLS = [
+  { k: 'make', label: 'Make', w: 120 },
+  { k: 'code', label: 'Code', w: 140, mono: true },
+  { k: 'model', label: 'Model', w: 120 },
+  { k: 'item_type', label: 'Type', w: 170 },
+  { k: 'wattage', label: 'Wattage', w: 90 },
+  { k: 'lumen', label: 'Lumen', w: 95 },
+  { k: 'dimension', label: 'Dimension', w: 130 },
+  { k: 'cct', label: 'CCT', w: 85 },
+  { k: 'housing', label: 'Housing', w: 120 },
+  { k: 'diffuser', label: 'Diffuser', w: 105 },
+  { k: 'ip', label: 'IP', w: 70 },
+  { k: 'driver', label: 'LED Driver', w: 100 },
+];
+
+const blankForm = {
+  make: '', code: '', model: '', item_type: '', wattage: '', lumen: '', dimension: '', cct: '',
+  housing: '', diffuser: '', ip: '', driver: '', image_path: '', price: '',
+};
 const blankBuy = () => ({ purchase_date: new Date().toISOString().slice(0, 10), quotation_ref: '', unit_rate: '', qty: '' });
-const num = (v) => {
+const parseNum = (v) => {
   const s = String(v ?? '').replace(/,/g, '').trim();
   if (!s) return null;
   const n = Number(s);
@@ -23,6 +53,22 @@ const num = (v) => {
 };
 const txt = (v) => String(v ?? '').trim() || null;
 const qtyText = (n) => (n === null || n === undefined ? '' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }));
+const priceText = (n, cur) => (n === null || n === undefined ? '—' : `${cur || 'AED'} ${money(Number(n))}`);
+const formDescription = (f) => buildDescription(
+  { item_type: f.item_type, housing: f.housing, diffuser: f.diffuser },
+  { wattage: f.wattage, lumen: f.lumen, dimension: f.dimension, cct: f.cct, ip: f.ip, driver: f.driver },
+);
+
+// Supabase hands back at most 1000 rows at a time: fetch every page
+async function fetchAll(make) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await make().range(from, from + 999);
+    if (error) return { data: out, error };
+    out.push(...(data || []));
+    if (!data || data.length < 1000) return { data: out, error: null };
+  }
+}
 
 export default function PriceChartPage() {
   const router = useRouter();
@@ -31,25 +77,27 @@ export default function PriceChartPage() {
   const supabase = sbRef.current;
 
   const [state, setState] = useState('loading'); // loading | ok | denied | missing
-  const [items, setItems] = useState([]);
-  const [buys, setBuys] = useState([]);
-  const [search, setSearch] = useState('');
-  const [editId, setEditId] = useState(null); // 'new' or an item id
-  const [form, setForm] = useState(blankItem);
-  const [openId, setOpenId] = useState(null); // item whose purchase history is open
+  const [src, setSrc] = useState({ sheets: [], catalog: [], manual: [], purchases: [] });
+  const [urls, setUrls] = useState({}); // image path → signed link
+  const [filters, setFilters] = useState({});
+  const [openKey, setOpenKey] = useState(null); // product whose history is open
   const [buyForm, setBuyForm] = useState(blankBuy);
+  const [formFor, setFormFor] = useState(null); // 'new' | a hand-added product
+  const [pickerFor, setPickerFor] = useState(null); // a product whose item is being edited
   const [confirmDel, setConfirmDel] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
   async function load() {
-    const [it, bu] = await Promise.all([
-      supabase.from('price_chart_items').select('*').order('created_at', { ascending: true }),
-      supabase.from('price_chart_purchases').select('*').order('purchase_date', { ascending: false }),
+    const [sh, cat, man, bu] = await Promise.all([
+      fetchAll(() => supabase.from('costing_sheets').select('id, project_id, revision, project_name, quotation_no, quotation_date, items, created_at, updated_at').order('created_at')),
+      fetchAll(() => supabase.from('costing_items').select('*').order('code')),
+      fetchAll(() => supabase.from('price_chart_items').select('*').order('created_at')),
+      fetchAll(() => supabase.from('price_chart_purchases').select('*').order('purchase_date', { ascending: false })),
     ]);
-    if (it.error || bu.error) { setState('missing'); return false; }
-    setItems(it.data || []);
-    setBuys(bu.data || []);
+    if (man.error || bu.error) { setState('missing'); return false; }
+    if (sh.error) setErr(`Couldn't read the costing sheets: ${sh.error.message}`);
+    setSrc({ sheets: sh.data, catalog: cat.error ? [] : cat.data, manual: man.data, purchases: bu.data });
     return true;
   }
 
@@ -65,63 +113,48 @@ export default function PriceChartPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const products = useMemo(() => buildProducts(src).map((p, i) => ({ ...p, sl: i + 1 })), [src]);
+
+  // signed links for the pictures (the bucket is private)
+  useEffect(() => {
+    const need = [...new Set(products.map((p) => p.image_path).filter((x) => x && !urls[x]))];
+    if (!need.length) return;
+    supabase.storage.from(BUCKET).createSignedUrls(need, 60 * 60 * 6).then(({ data }) => {
+      const add = {};
+      for (const d of data || []) if (d?.signedUrl && d.path) add[d.path] = d.signedUrl;
+      setUrls((u) => ({ ...u, ...add }));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products]);
+
   const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const list = items.map((it, i) => ({ ...it, sl: i + 1 }));
-    if (!q) return list;
-    return list.filter((it) => [it.make, it.model, it.code].some((v) => String(v || '').toLowerCase().includes(q)));
-  }, [items, search]);
+    const active = Object.entries(filters).filter(([, v]) => v.trim());
+    if (!active.length) return products;
+    return products.filter((p) => active.every(([k, v]) => {
+      const val = k === 'price' ? (p.price === null ? '' : `${p.currency} ${money(Number(p.price))} ${p.price}`) : String(p[k] || '');
+      return val.toLowerCase().includes(v.trim().toLowerCase());
+    }));
+  }, [products, filters]);
+  const anyFilter = Object.values(filters).some((v) => v.trim());
 
-  const buysOf = (id) => buys.filter((b) => b.item_id === id);
-
-  function startEdit(it) {
-    setErr(''); setConfirmDel(null);
-    if (it === 'new') { setEditId('new'); setForm(blankItem); return; }
-    setEditId(it.id);
-    setForm({ make: it.make || '', model: it.model || '', code: it.code || '', price: it.price ?? '' });
-  }
-
-  async function saveItem() {
-    const price = num(form.price);
-    if (Number.isNaN(price)) { setErr('The price isn\'t a valid number.'); return; }
-    if (!txt(form.make) && !txt(form.model) && !txt(form.code)) { setErr('Please fill in at least the Make, Model or Code.'); return; }
-    const payload = { make: txt(form.make), model: txt(form.model), code: txt(form.code), price, updated_at: new Date().toISOString() };
-    setBusy(true); setErr('');
-    const res = editId === 'new'
-      ? await supabase.from('price_chart_items').insert(payload)
-      : await supabase.from('price_chart_items').update(payload).eq('id', editId);
-    setBusy(false);
-    if (res.error) { setErr(`Couldn't save: ${res.error.message}`); return; }
-    setEditId(null);
-    load();
-  }
-
-  async function deleteItem(id) {
-    setBusy(true); setErr('');
-    const { error } = await supabase.from('price_chart_items').delete().eq('id', id);
-    setBusy(false); setConfirmDel(null);
-    if (error) { setErr(`Couldn't delete: ${error.message}`); return; }
-    if (openId === id) setOpenId(null);
-    load();
-  }
-
-  function toggleHistory(id) {
+  function toggleHistory(key) {
     setErr('');
-    setOpenId((o) => (o === id ? null : id));
+    setOpenKey((o) => (o === key ? null : key));
     setBuyForm(blankBuy());
   }
 
-  async function addBuy(itemId) {
-    const unit_rate = num(buyForm.unit_rate);
-    const qty = num(buyForm.qty);
+  async function addBuy(p) {
+    const unit_rate = parseNum(buyForm.unit_rate);
+    const qty = parseNum(buyForm.qty);
     if (Number.isNaN(unit_rate) || Number.isNaN(qty)) { setErr('The unit rate and qty must be numbers.'); return; }
-    if (!buyForm.purchase_date && !txt(buyForm.quotation_ref) && unit_rate === null && qty === null) return;
+    if (!txt(buyForm.quotation_ref) && unit_rate === null && qty === null) { setErr('Please fill in the quotation reference, unit rate or qty.'); return; }
     setBusy(true); setErr('');
+    const link = p.source === 'manual' ? { item_id: p.manualId } : { product_key: p.key };
     const { error } = await supabase.from('price_chart_purchases').insert({
-      item_id: itemId, purchase_date: buyForm.purchase_date || null, quotation_ref: txt(buyForm.quotation_ref), unit_rate, qty,
+      ...link, purchase_date: buyForm.purchase_date || null, quotation_ref: txt(buyForm.quotation_ref), unit_rate, qty,
     });
     setBusy(false);
-    if (error) { setErr(`Couldn't add: ${error.message}`); return; }
+    if (error) { setErr(/product_key|constraint/i.test(error.message) ? 'The Price Chart needs a one-time database update ("price chart details"). Please ask your admin.' : `Couldn't add: ${error.message}`); return; }
     setBuyForm(blankBuy());
     load();
   }
@@ -132,6 +165,22 @@ export default function PriceChartPage() {
     setBusy(false);
     if (error) { setErr(`Couldn't delete: ${error.message}`); return; }
     load();
+  }
+
+  async function deleteProduct(p) {
+    setBusy(true); setErr('');
+    const { error } = await supabase.from('price_chart_items').delete().eq('id', p.manualId);
+    setBusy(false); setConfirmDel(null);
+    if (error) { setErr(`Couldn't delete: ${error.message}`); return; }
+    if (openKey === p.key) setOpenKey(null);
+    load();
+  }
+
+  function edit(p) {
+    setErr(''); setConfirmDel(null);
+    if (p.source === 'manual') { setFormFor(p); return; }
+    if (!p.code) { setErr('This product has no Code, so it can only be changed in its costing sheet.'); return; }
+    setPickerFor(p);
   }
 
   if (state !== 'ok') {
@@ -148,19 +197,8 @@ export default function PriceChartPage() {
     );
   }
 
-  const editRow = (key) => (
-    <tr key={key} className="pc-edit">
-      <td className="pc-sl">{editId === 'new' ? items.length + 1 : shown.find((x) => x.id === editId)?.sl}</td>
-      <td><input value={form.make} onChange={(e) => setForm({ ...form, make: e.target.value })} placeholder="Make" aria-label="Make" autoFocus /></td>
-      <td><input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder="Model" aria-label="Model" /></td>
-      <td><input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} placeholder="Code" aria-label="Code" /></td>
-      <td><input className="pc-num" inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="0.00" aria-label="Price" onKeyDown={(e) => { if (e.key === 'Enter') saveItem(); }} /></td>
-      <td className="pc-actions">
-        <button type="button" className="btn btn-primary btn-sm" onClick={saveItem} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setEditId(null); setErr(''); }} disabled={busy}>Cancel</button>
-      </td>
-    </tr>
-  );
+  const nCols = COLS.length + 5; // Sl No, Image, Description, Price, buttons
+  const pickerItem = pickerFor ? src.catalog.find((c) => c.id === pickerFor.catalogId) || null : null;
 
   return (
     <div className="shell">
@@ -172,81 +210,112 @@ export default function PriceChartPage() {
             <h1 style={{ fontSize: 28, marginTop: 4 }}>Price Chart</h1>
           </div>
           <div className="header-actions">
-            <button type="button" className="btn btn-primary" onClick={() => startEdit('new')} disabled={editId === 'new'}>＋ Add product</button>
+            <button type="button" className="btn btn-primary" onClick={() => { setErr(''); setFormFor('new'); }}>＋ Add product</button>
           </div>
         </div>
 
         <div className="card pc-card">
-          <label className="mt-search pc-search">
-            <Icon name="search" size={15} />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search make, model or code" aria-label="Search" />
-          </label>
+          <div className="pc-top">
+            <span className="pc-count">{shown.length} of {products.length} product{products.length === 1 ? '' : 's'}</span>
+            {anyFilter && <button type="button" className="td-link" onClick={() => setFilters({})}>Clear filters</button>}
+            <span className="pc-hint">Products used in costing sheets are added here by themselves.</span>
+          </div>
           {err && <div className="notice err" style={{ margin: '0 0 12px' }}>{err}</div>}
 
           <div className="pc-wrap">
             <table className="pc-table">
-              <colgroup><col style={{ width: 64 }} /><col /><col /><col /><col style={{ width: 150 }} /><col style={{ width: 250 }} /></colgroup>
+              <colgroup>
+                <col style={{ width: 56 }} />
+                {COLS.map((c) => <col key={c.k} style={{ width: c.w }} />)}
+                <col style={{ width: 84 }} /><col style={{ width: 300 }} /><col style={{ width: 130 }} /><col style={{ width: 170 }} />
+              </colgroup>
               <thead>
-                <tr><th>Sl No</th><th>Make</th><th>Model</th><th>Code</th><th className="pc-num">Price (AED)</th><th /></tr>
+                <tr>
+                  <th>Sl No</th>
+                  {COLS.map((c) => <th key={c.k}>{c.label}</th>)}
+                  <th>Image</th><th>Description</th><th className="pc-num">Price</th><th />
+                </tr>
+                <tr className="pc-filters">
+                  <th />
+                  {COLS.map((c) => (
+                    <th key={c.k}>
+                      <input value={filters[c.k] || ''} onChange={(e) => setFilters((f) => ({ ...f, [c.k]: e.target.value }))} placeholder="Filter" aria-label={`Filter ${c.label}`} />
+                    </th>
+                  ))}
+                  <th />
+                  <th><input value={filters.description || ''} onChange={(e) => setFilters((f) => ({ ...f, description: e.target.value }))} placeholder="Filter" aria-label="Filter Description" /></th>
+                  <th><input value={filters.price || ''} onChange={(e) => setFilters((f) => ({ ...f, price: e.target.value }))} placeholder="Filter" aria-label="Filter Price" /></th>
+                  <th />
+                </tr>
               </thead>
               <tbody>
-                {shown.length === 0 && editId !== 'new' && (
-                  <tr><td colSpan={6} className="pc-empty">{items.length ? 'No product matches your search.' : 'No products yet. Press “＋ Add product” to add the first one.'}</td></tr>
+                {shown.length === 0 && (
+                  <tr><td colSpan={nCols} className="pc-empty">{products.length ? 'No product matches the filters.' : 'No products yet. They appear here when they are used in a costing sheet, or press “＋ Add product”.'}</td></tr>
                 )}
-                {shown.map((it) => {
-                  if (editId === it.id) return editRow(it.id);
-                  const history = buysOf(it.id);
-                  const open = openId === it.id;
+                {shown.map((p) => {
+                  const open = openKey === p.key;
                   return (
-                    <Fragment key={it.id}>
+                    <Fragment key={p.key}>
                       <tr className={open ? 'pc-open' : ''}>
-                        <td className="pc-sl">{it.sl}</td>
-                        <td>{it.make || '—'}</td>
-                        <td>{it.model || '—'}</td>
-                        <td className="mono">{it.code || '—'}</td>
-                        <td className="pc-num">{it.price === null ? '—' : money(Number(it.price))}</td>
+                        <td className="pc-sl">{p.sl}</td>
+                        {COLS.map((c) => <td key={c.k} className={c.mono ? 'mono' : ''} title={p[c.k] || ''}>{p[c.k] || '—'}</td>)}
+                        <td className="pc-imgcell">
+                          {p.image_path
+                            ? (urls[p.image_path]
+                              // eslint-disable-next-line @next/next/no-img-element
+                              ? <img src={urls[p.image_path]} alt={p.model || p.code || 'Product'} />
+                              : <span className="pc-img-wait">…</span>)
+                            : '—'}
+                        </td>
+                        <td className="pc-desc" title={p.description}>{p.description || '—'}</td>
+                        <td className="pc-num">{priceText(p.price, p.currency)}</td>
                         <td className="pc-actions">
-                          {confirmDel === it.id ? (
+                          {confirmDel === p.key ? (
                             <>
-                              <button type="button" className="btn btn-danger btn-sm" onClick={() => deleteItem(it.id)} disabled={busy}>Yes, delete</button>
-                              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmDel(null)}>Cancel</button>
+                              <button type="button" className="btn btn-danger" onClick={() => deleteProduct(p)} disabled={busy}>Yes, delete</button>
+                              <button type="button" className="btn btn-ghost" onClick={() => setConfirmDel(null)}>Cancel</button>
                             </>
                           ) : (
                             <>
-                              <button type="button" className="btn btn-ghost btn-sm" onClick={() => toggleHistory(it.id)} aria-expanded={open}>
-                                <Icon name="clock" size={14} className="ii" />History{history.length ? ` (${history.length})` : ''}
+                              <button type="button" className="btn btn-ghost" onClick={() => toggleHistory(p.key)} aria-expanded={open}>
+                                <Icon name="clock" size={14} className="ii" />History{p.history.length ? ` (${p.history.length})` : ''}
                               </button>
-                              <button type="button" className="btn btn-ghost btn-sm" onClick={() => startEdit(it)} title="Edit"><Icon name="pencil" size={14} className="ii only" /></button>
-                              <button type="button" className="btn btn-ghost btn-sm danger-text" onClick={() => { setConfirmDel(it.id); setErr(''); }} title="Delete"><Icon name="trash" size={14} className="ii only" /></button>
+                              <button type="button" className="btn btn-ghost" onClick={() => edit(p)} title="Edit item" aria-label="Edit item"><Icon name="pencil" size={14} className="ii only" /></button>
+                              {p.source === 'manual' && (
+                                <button type="button" className="btn btn-ghost danger-text" onClick={() => { setConfirmDel(p.key); setErr(''); }} title="Delete" aria-label="Delete"><Icon name="trash" size={14} className="ii only" /></button>
+                              )}
                             </>
                           )}
                         </td>
                       </tr>
                       {open && (
                         <tr className="pc-history-row">
-                          <td />
-                          <td colSpan={5}>
+                          <td colSpan={nCols}>
                             <div className="pc-history">
-                              <div className="pc-history-title">Purchase history</div>
+                              <div className="pc-history-title">Purchase history{p.code ? ` · ${p.code}` : ''}</div>
                               <table className="pc-sub">
-                                <colgroup><col style={{ width: 150 }} /><col /><col style={{ width: 140 }} /><col style={{ width: 100 }} /><col style={{ width: 80 }} /></colgroup>
+                                <colgroup><col style={{ width: 150 }} /><col /><col style={{ width: 160 }} /><col style={{ width: 100 }} /><col style={{ width: 120 }} /></colgroup>
                                 <thead><tr><th>Date</th><th>Quotation reference</th><th className="pc-num">Unit rate</th><th className="pc-num">Qty</th><th /></tr></thead>
                                 <tbody>
-                                  {history.map((b) => (
-                                    <tr key={b.id}>
-                                      <td>{b.purchase_date ? fmtDate(b.purchase_date) : '—'}</td>
-                                      <td>{b.quotation_ref || '—'}</td>
-                                      <td className="pc-num">{b.unit_rate === null ? '—' : money(Number(b.unit_rate))}</td>
-                                      <td className="pc-num">{qtyText(b.qty) || '—'}</td>
-                                      <td className="pc-actions"><button type="button" className="btn btn-ghost btn-sm danger-text" onClick={() => deleteBuy(b.id)} disabled={busy} title="Delete"><Icon name="trash" size={14} className="ii only" /></button></td>
+                                  {p.history.map((h) => (
+                                    <tr key={h.id}>
+                                      <td>{h.date ? fmtDate(h.date) : '—'}</td>
+                                      <td>{h.ref || '—'}{h.project && <span className="pc-proj"> · {h.project}</span>}</td>
+                                      <td className="pc-num">{priceText(h.unit_rate, h.currency)}</td>
+                                      <td className="pc-num">{qtyText(h.qty) || '—'}</td>
+                                      <td className="pc-actions">
+                                        {h.auto
+                                          ? <Link className="td-link" href={`/costing/${h.sheetId}`}>Costing sheet</Link>
+                                          : <button type="button" className="btn btn-ghost danger-text" onClick={() => deleteBuy(h.id)} disabled={busy} title="Delete" aria-label="Delete"><Icon name="trash" size={14} className="ii only" /></button>}
+                                      </td>
                                     </tr>
                                   ))}
                                   <tr className="pc-edit">
                                     <td><DateInput value={buyForm.purchase_date} onChange={(e) => setBuyForm({ ...buyForm, purchase_date: e.target.value })} aria-label="Date" /></td>
                                     <td><input value={buyForm.quotation_ref} onChange={(e) => setBuyForm({ ...buyForm, quotation_ref: e.target.value })} placeholder="Quotation reference" aria-label="Quotation reference" /></td>
-                                    <td><input className="pc-num" inputMode="decimal" value={buyForm.unit_rate} onChange={(e) => setBuyForm({ ...buyForm, unit_rate: e.target.value })} placeholder="0.00" aria-label="Unit rate" /></td>
-                                    <td><input className="pc-num" inputMode="decimal" value={buyForm.qty} onChange={(e) => setBuyForm({ ...buyForm, qty: e.target.value })} placeholder="0" aria-label="Qty" onKeyDown={(e) => { if (e.key === 'Enter') addBuy(it.id); }} /></td>
-                                    <td className="pc-actions"><button type="button" className="btn btn-primary btn-sm" onClick={() => addBuy(it.id)} disabled={busy}>Add</button></td>
+                                    <td><input className="pc-num" inputMode="decimal" value={buyForm.unit_rate} onChange={(e) => setBuyForm({ ...buyForm, unit_rate: e.target.value })} placeholder="AED 0.00" aria-label="Unit rate" /></td>
+                                    <td><input className="pc-num" inputMode="decimal" value={buyForm.qty} onChange={(e) => setBuyForm({ ...buyForm, qty: e.target.value })} placeholder="0" aria-label="Qty" onKeyDown={(e) => { if (e.key === 'Enter') addBuy(p); }} /></td>
+                                    <td className="pc-actions"><button type="button" className="btn btn-primary" onClick={() => addBuy(p)} disabled={busy}>Add</button></td>
                                   </tr>
                                 </tbody>
                               </table>
@@ -257,10 +326,164 @@ export default function PriceChartPage() {
                     </Fragment>
                   );
                 })}
-                {editId === 'new' && editRow('new')}
               </tbody>
             </table>
           </div>
+        </div>
+      </div>
+
+      {formFor && (
+        <ProductForm
+          supabase={supabase}
+          product={formFor === 'new' ? null : formFor}
+          imageUrl={formFor !== 'new' && formFor.image_path ? urls[formFor.image_path] : ''}
+          onCancel={() => setFormFor(null)}
+          onSaved={() => { setFormFor(null); load(); }}
+        />
+      )}
+      {pickerFor && (
+        <ItemPicker
+          supabase={supabase}
+          code={pickerFor.code}
+          item={pickerItem}
+          initialPick={{ wattage: pickerFor.wattage, lumen: pickerFor.lumen, dimension: pickerFor.dimension, cct: pickerFor.cct, ip: pickerFor.ip, driver: pickerFor.driver }}
+          startEditing
+          onCancel={() => setPickerFor(null)}
+          onDone={() => { setPickerFor(null); load(); }}
+        />
+      )}
+    </div>
+  );
+}
+
+// Add / edit a product by hand
+function ProductForm({ supabase, product, imageUrl, onCancel, onSaved }) {
+  const [form, setForm] = useState(() => (product
+    ? { ...blankForm, ...Object.fromEntries(Object.keys(blankForm).map((k) => [k, product[k] ?? ''])), price: product.manualPrice ?? '' }
+    : blankForm));
+  const [img, setImg] = useState(imageUrl || '');
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+  const fileRef = useRef(null);
+  const set = (patch) => { setForm((f) => ({ ...f, ...patch })); setErr(''); };
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape' && !saving) onCancel(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [saving, onCancel]);
+
+  async function uploadImage(file) {
+    if (!file || !/^image\//.test(file.type || '')) { setErr('That is not an image.'); return; }
+    setUploading(true); setErr('');
+    try {
+      const blob = await shrinkToLimit(file, 300 * 1024);
+      const id = (crypto.randomUUID && crypto.randomUUID()) || String(Date.now());
+      const path = `products/${id}.jpg`;
+      const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+      if (error) throw error;
+      set({ image_path: path });
+      setImg(URL.createObjectURL(blob));
+    } catch (e) {
+      setErr(`The image couldn't be uploaded: ${e.message || 'please try again'}.`);
+    }
+    setUploading(false);
+  }
+
+  async function save() {
+    const price = parseNum(form.price);
+    if (Number.isNaN(price)) { setErr('The price isn\'t a valid number.'); return; }
+    if (!txt(form.make) && !txt(form.model) && !txt(form.code)) { setErr('Please fill in at least the Make, Model or Code.'); return; }
+    const payload = { updated_at: new Date().toISOString(), price, description: formDescription(form) || null };
+    for (const k of Object.keys(blankForm)) if (k !== 'price') payload[k] = txt(form[k]);
+    setSaving(true); setErr('');
+    const res = product
+      ? await supabase.from('price_chart_items').update(payload).eq('id', product.manualId)
+      : await supabase.from('price_chart_items').insert(payload);
+    setSaving(false);
+    if (res.error) {
+      setErr(/column|item_type|schema/i.test(res.error.message)
+        ? 'The Price Chart needs a one-time database update ("price chart details"). Please ask your admin.'
+        : `Couldn't save: ${res.error.message}`);
+      return;
+    }
+    onSaved();
+  }
+
+  const field = (k, label, placeholder) => (
+    <label className="ip-field">
+      <span>{label}</span>
+      <input value={form[k] || ''} onChange={(e) => set({ [k]: e.target.value })} placeholder={placeholder} />
+    </label>
+  );
+  const preview = formDescription(form);
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) onCancel(); }}>
+      <div className="card modal ip-modal" role="dialog" aria-modal="true" aria-label={product ? 'Edit product' : 'Add product'}>
+        <div className="modal-head">
+          <h2>{product ? 'Edit product' : 'Add product'}</h2>
+          <button type="button" className="reminder-x" aria-label="Close" onClick={onCancel} disabled={saving}>✕</button>
+        </div>
+        <div className="ip-grid">
+          {field('make', 'Make', 'e.g. FRATER')}
+          {field('code', 'Code', 'e.g. WPCA-060+EM')}
+          {field('model', 'Model', 'e.g. Caliber')}
+          {field('item_type', 'Type', 'e.g. LED Weatherproof')}
+          {field('wattage', 'Wattage', 'e.g. 52W')}
+          {field('lumen', 'Lumen', 'e.g. 120lm/W')}
+          {field('dimension', 'Dimension', 'e.g. 1500×85×75 mm')}
+          {field('cct', 'CCT', 'e.g. 4000K')}
+          {field('housing', 'Housing', 'e.g. Polycarbonate')}
+          {field('diffuser', 'Diffuser', 'e.g. PC Opal')}
+          {field('ip', 'IP', 'e.g. IP66')}
+          <label className="ip-field">
+            <span>LED Driver</span>
+            <select value={form.driver || ''} onChange={(e) => set({ driver: e.target.value })}>
+              <option value="">— None —</option>
+              {LED_DRIVERS.map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </label>
+          <label className="ip-field">
+            <span>Price (AED)</span>
+            <input inputMode="decimal" value={form.price} onChange={(e) => set({ price: e.target.value })} placeholder="0.00" />
+          </label>
+          <div className="ip-field">
+            <span>Image</span>
+            <div className="ip-img-row">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {form.image_path && img && <img className="ip-img" src={img} alt="" />}
+              <div
+                className={`cs-drop ip-drop${uploading ? ' busy' : ''}`}
+                tabIndex={0}
+                role="button"
+                aria-label="Paste an image with Ctrl+V, or press Enter to choose a file"
+                onPaste={(e) => {
+                  const f = [...(e.clipboardData?.items || [])].find((x) => x.type.startsWith('image/'))?.getAsFile();
+                  if (f) { e.preventDefault(); uploadImage(f); }
+                }}
+                onDoubleClick={() => fileRef.current?.click()}
+                onKeyDown={(e) => { if (e.key === 'Enter') fileRef.current?.click(); }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) uploadImage(f); }}
+              >
+                {uploading ? <span>Uploading…</span> : <><span>{form.image_path ? 'Change: click, then' : 'Click, then'}</span><b>Ctrl+V</b></>}
+                <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) uploadImage(f); }} />
+              </div>
+              {form.image_path && <button type="button" className="td-link" onClick={() => { set({ image_path: '' }); setImg(''); }}>Remove image</button>}
+            </div>
+          </div>
+        </div>
+        <div className="ip-preview">
+          <span>Description</span>
+          <div>{preview || <em>Fill in the details to see the description.</em>}</div>
+        </div>
+        {err && <div className="error-text" style={{ marginBottom: 10 }}>{err}</div>}
+        <div className="modal-actions">
+          <span style={{ flex: 1 }} />
+          <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={saving}>Cancel</button>
+          <button type="button" className="btn btn-primary" onClick={save} disabled={saving || uploading}>{saving ? 'Saving…' : 'Save'}</button>
         </div>
       </div>
     </div>

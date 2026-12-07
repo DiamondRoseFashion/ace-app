@@ -282,6 +282,8 @@ html[data-theme="dark"] .ip-chip{background:hsl(222 30% 13%)}
 html[data-theme="dark"] .ip-img{background:hsl(222 30% 13%)}
 html[data-theme="dark"] .ip-preview{background:hsl(43 20% 17%); border:1px solid hsl(45 20% 28%)}
 html[data-theme="dark"] .ip-preview > span{color:hsl(42 55% 75%)}
+html[data-theme="dark"] .pc-count{color:hsl(219 55% 83%)}
+html[data-theme="dark"] .pc-imgcell img{background:hsl(222 30% 13%)}
 html[data-theme="dark"] .pc-table th, html[data-theme="dark"] .pc-sub th{background:hsl(276 20% 14%)}
 html[data-theme="dark"] .pc-table tr.pc-open > td{background:hsl(278 20% 16%)}
 html[data-theme="dark"] .pc-history-row > td{background:hsl(270 20% 14%)}
