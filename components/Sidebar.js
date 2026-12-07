@@ -35,6 +35,7 @@ export default function Sidebar({ active, bell = true }) {
   const [photoBroken, setPhotoBroken] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [todoOn, setTodoOn] = useState(false);
+  const [priceOn, setPriceOn] = useState(false);
   const [todoDue, setTodoDue] = useState(0);
   const support = useSupportAlerts(supabase);
   const meetingsNew = useMeetingAlerts(supabase);
@@ -49,6 +50,7 @@ export default function Sidebar({ active, bell = true }) {
       setRole(data?.role || '');
       setPhoto(data?.avatar_url || '');
       // To-Do: only for people given access; badge = my open to-dos due today or overdue
+      supabase.rpc('has_costing_access').then(({ data: ok }) => setPriceOn(!!ok)); // Price Chart: costing people only
       const { data: todoOk } = await supabase.rpc('has_todo_access');
       if (todoOk) {
         setTodoOn(true);
@@ -89,6 +91,7 @@ export default function Sidebar({ active, bell = true }) {
     { key: 'new-project', href: '/new-project', label: 'New Project', icon: 'newProject' },
     { key: 'support', href: '/support', label: 'Support', icon: 'support' },
     ...(todoOn ? [{ key: 'todo', href: '/todo', label: 'To-Do', icon: 'todo' }] : []), // only people given To-Do access
+    ...(priceOn ? [{ key: 'price-chart', href: '/price-chart', label: 'Price Chart', icon: 'priceChart' }] : []),
     { key: 'planner', href: '/planner', label: 'Meetings', icon: 'meetings' },
     { key: 'calendar', href: '/calendar', label: 'Calendar', icon: 'calendar' },
     { key: 'profile', href: '/profile', label: 'My Profile', icon: 'profile' },

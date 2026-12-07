@@ -141,6 +141,11 @@ const PATHS = {
       <path d="M6 9V2h12v7" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect width="12" height="8" x="6" y="14" />
     </>
   ),
+  priceChart: (
+    <>
+      <path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="m19 9-5 5-4-4-3 3" />
+    </>
+  ),
   search: (
     <>
       <circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" />
