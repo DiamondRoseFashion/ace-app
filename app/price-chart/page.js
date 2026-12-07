@@ -5,8 +5,9 @@
 // Dimension, CCT, Housing, Diffuser, IP, LED Driver, Image, Description –
 // and its Price. Each product has a Purchase history (Date, Quotation
 // reference, Unit rate, Qty).
-// Products come in by themselves from the costing sheets (see
-// lib/priceChart.js); more can be added by hand. Same access as costing
+// Every product used in a costing sheet is saved here by the database
+// (and kept, even if the sheet is deleted later); more can be added by
+// hand. See lib/priceChart.js. Same access as costing
 // sheets (admin + costing_access people).
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -77,7 +78,7 @@ export default function PriceChartPage() {
   const supabase = sbRef.current;
 
   const [state, setState] = useState('loading'); // loading | ok | denied | missing
-  const [src, setSrc] = useState({ sheets: [], catalog: [], manual: [], purchases: [] });
+  const [src, setSrc] = useState({ items: [], catalog: [], purchases: [] });
   const [urls, setUrls] = useState({}); // image path → signed link
   const [filters, setFilters] = useState({});
   const [openKey, setOpenKey] = useState(null); // product whose history is open
@@ -88,16 +89,19 @@ export default function PriceChartPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  async function load() {
-    const [sh, cat, man, bu] = await Promise.all([
-      fetchAll(() => supabase.from('costing_sheets').select('id, project_id, revision, project_name, quotation_no, quotation_date, items, created_at, updated_at').order('created_at')),
-      fetchAll(() => supabase.from('costing_items').select('*').order('code')),
+  async function load(sync = false) {
+    // re-check every costing sheet so no product is ever missed
+    if (sync) {
+      const { error } = await supabase.rpc('price_chart_sync');
+      if (error) setErr('The Price Chart needs a one-time database update ("price chart capture"). Please ask your admin.');
+    }
+    const [it, cat, bu] = await Promise.all([
       fetchAll(() => supabase.from('price_chart_items').select('*').order('created_at')),
+      fetchAll(() => supabase.from('costing_items').select('*').order('code')),
       fetchAll(() => supabase.from('price_chart_purchases').select('*').order('purchase_date', { ascending: false })),
     ]);
-    if (man.error || bu.error) { setState('missing'); return false; }
-    if (sh.error) setErr(`Couldn't read the costing sheets: ${sh.error.message}`);
-    setSrc({ sheets: sh.data, catalog: cat.error ? [] : cat.data, manual: man.data, purchases: bu.data });
+    if (it.error || bu.error) { setState('missing'); return false; }
+    setSrc({ items: it.data, catalog: cat.error ? [] : cat.data, purchases: bu.data });
     return true;
   }
 
@@ -108,7 +112,7 @@ export default function PriceChartPage() {
       const { data: ok, error } = await supabase.rpc('has_costing_access');
       if (error) { setState('missing'); return; }
       if (!ok) { setState('denied'); return; }
-      if (await load()) setState('ok');
+      if (await load(true)) setState('ok');
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -149,7 +153,7 @@ export default function PriceChartPage() {
     if (Number.isNaN(unit_rate) || Number.isNaN(qty)) { setErr('The unit rate and qty must be numbers.'); return; }
     if (!txt(buyForm.quotation_ref) && unit_rate === null && qty === null) { setErr('Please fill in the quotation reference, unit rate or qty.'); return; }
     setBusy(true); setErr('');
-    const link = p.source === 'manual' ? { item_id: p.manualId } : { product_key: p.key };
+    const link = p.id ? { item_id: p.id } : { product_key: p.key };
     const { error } = await supabase.from('price_chart_purchases').insert({
       ...link, purchase_date: buyForm.purchase_date || null, quotation_ref: txt(buyForm.quotation_ref), unit_rate, qty,
     });
@@ -169,7 +173,7 @@ export default function PriceChartPage() {
 
   async function deleteProduct(p) {
     setBusy(true); setErr('');
-    const { error } = await supabase.from('price_chart_items').delete().eq('id', p.manualId);
+    const { error } = await supabase.from('price_chart_items').delete().eq('id', p.id);
     setBusy(false); setConfirmDel(null);
     if (error) { setErr(`Couldn't delete: ${error.message}`); return; }
     if (openKey === p.key) setOpenKey(null);
@@ -178,9 +182,8 @@ export default function PriceChartPage() {
 
   function edit(p) {
     setErr(''); setConfirmDel(null);
-    if (p.source === 'manual') { setFormFor(p); return; }
-    if (!p.code) { setErr('This product has no Code, so it can only be changed in its costing sheet.'); return; }
-    setPickerFor(p);
+    if (p.id) { setFormFor(p); return; } // a saved product
+    setPickerFor(p); // a product-list code not used in a sheet yet
   }
 
   if (state !== 'ok') {
@@ -218,7 +221,7 @@ export default function PriceChartPage() {
           <div className="pc-top">
             <span className="pc-count">{shown.length} of {products.length} product{products.length === 1 ? '' : 's'}</span>
             {anyFilter && <button type="button" className="td-link" onClick={() => setFilters({})}>Clear filters</button>}
-            <span className="pc-hint">Products used in costing sheets are added here by themselves.</span>
+            <span className="pc-hint">Every product used in a costing sheet is added here by itself and kept.</span>
           </div>
           {err && <div className="notice err" style={{ margin: '0 0 12px' }}>{err}</div>}
 
@@ -359,14 +362,18 @@ export default function PriceChartPage() {
 // Add / edit a product by hand
 function ProductForm({ supabase, product, imageUrl, onCancel, onSaved }) {
   const [form, setForm] = useState(() => (product
-    ? { ...blankForm, ...Object.fromEntries(Object.keys(blankForm).map((k) => [k, product[k] ?? ''])), price: product.manualPrice ?? '' }
+    ? { ...blankForm, ...Object.fromEntries(Object.keys(blankForm).map((k) => [k, product[k] ?? ''])), price: product.ownPrice ?? '' }
     : blankForm));
+  // the description follows the details until it is typed in by hand
+  const [desc, setDesc] = useState(product?.description || '');
+  const [autoDesc, setAutoDesc] = useState(!product?.description);
   const [img, setImg] = useState(imageUrl || '');
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   const fileRef = useRef(null);
   const set = (patch) => { setForm((f) => ({ ...f, ...patch })); setErr(''); };
+  useEffect(() => { if (autoDesc) setDesc(formDescription(form)); }, [form, autoDesc]);
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape' && !saving) onCancel(); };
@@ -395,11 +402,11 @@ function ProductForm({ supabase, product, imageUrl, onCancel, onSaved }) {
     const price = parseNum(form.price);
     if (Number.isNaN(price)) { setErr('The price isn\'t a valid number.'); return; }
     if (!txt(form.make) && !txt(form.model) && !txt(form.code)) { setErr('Please fill in at least the Make, Model or Code.'); return; }
-    const payload = { updated_at: new Date().toISOString(), price, description: formDescription(form) || null };
+    const payload = { updated_at: new Date().toISOString(), price, description: txt(desc) };
     for (const k of Object.keys(blankForm)) if (k !== 'price') payload[k] = txt(form[k]);
     setSaving(true); setErr('');
     const res = product
-      ? await supabase.from('price_chart_items').update(payload).eq('id', product.manualId)
+      ? await supabase.from('price_chart_items').update(payload).eq('id', product.id)
       : await supabase.from('price_chart_items').insert(payload);
     setSaving(false);
     if (res.error) {
@@ -417,13 +424,15 @@ function ProductForm({ supabase, product, imageUrl, onCancel, onSaved }) {
       <input value={form[k] || ''} onChange={(e) => set({ [k]: e.target.value })} placeholder={placeholder} />
     </label>
   );
-  const preview = formDescription(form);
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) onCancel(); }}>
-      <div className="card modal ip-modal" role="dialog" aria-modal="true" aria-label={product ? 'Edit product' : 'Add product'}>
+      <div className="card modal ip-modal" role="dialog" aria-modal="true" aria-label={product ? 'Edit item' : 'Add product'}>
         <div className="modal-head">
-          <h2>{product ? 'Edit product' : 'Add product'}</h2>
+          <div>
+            <h2>{product ? 'Edit item' : 'Add product'}</h2>
+            {product?.source === 'sheet' && <div className="ip-code">From the costing sheets · changes here stay on the Price Chart only</div>}
+          </div>
           <button type="button" className="reminder-x" aria-label="Close" onClick={onCancel} disabled={saving}>✕</button>
         </div>
         <div className="ip-grid">
@@ -446,7 +455,7 @@ function ProductForm({ supabase, product, imageUrl, onCancel, onSaved }) {
             </select>
           </label>
           <label className="ip-field">
-            <span>Price (AED)</span>
+            <span>Price (AED){product?.source === 'sheet' ? ' – leave empty to use the latest unit rate' : ''}</span>
             <input inputMode="decimal" value={form.price} onChange={(e) => set({ price: e.target.value })} placeholder="0.00" />
           </label>
           <div className="ip-field">
@@ -475,10 +484,13 @@ function ProductForm({ supabase, product, imageUrl, onCancel, onSaved }) {
             </div>
           </div>
         </div>
-        <div className="ip-preview">
-          <span>Description</span>
-          <div>{preview || <em>Fill in the details to see the description.</em>}</div>
-        </div>
+        <label className="ip-preview pc-desc-edit">
+          <span>
+            Description
+            {!autoDesc && <button type="button" className="td-link" onClick={() => setAutoDesc(true)}>Make from the details</button>}
+          </span>
+          <textarea rows={3} value={desc} onChange={(e) => { setDesc(e.target.value); setAutoDesc(false); }} placeholder="Fill in the details and the description is made for you" />
+        </label>
         {err && <div className="error-text" style={{ marginBottom: 10 }}>{err}</div>}
         <div className="modal-actions">
           <span style={{ flex: 1 }} />

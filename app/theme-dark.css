@@ -289,6 +289,7 @@ html[data-theme="dark"] .pc-table tr.pc-open > td{background:hsl(278 20% 16%)}
 html[data-theme="dark"] .pc-history-row > td{background:hsl(270 20% 14%)}
 html[data-theme="dark"] .pc-history{background:hsl(222 30% 13%)}
 html[data-theme="dark"] .pc-history-title{color:hsl(219 55% 83%)}
+html[data-theme="dark"] .pc-desc-edit textarea{background:hsl(222 30% 13%)}
 
 html[data-theme="dark"] .cal-day.out{background:hsl(222 32% 9%)}
 html[data-theme="dark"] .cal-day.out .cal-num{color:hsl(222 12% 45%)}

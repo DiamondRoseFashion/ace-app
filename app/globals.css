@@ -1485,3 +1485,6 @@ html[data-splash="skip"] .ace-splash, html:not([data-splash]) .ace-splash { disp
 .pc-history { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
 .pc-history-title { font-size: 12px; font-weight: 700; color: var(--deep); padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .pc-sub tr:last-child td { border-bottom: none; }
+.pc-desc-edit { display: block; }
+.pc-desc-edit > span { display: flex; align-items: center; gap: 10px; }
+.pc-desc-edit textarea { width: 100%; margin-top: 6px; font-size: 13.5px; resize: vertical; background: #fff; }
