@@ -18,7 +18,7 @@ const BUCKET = 'costing-images';
 const MAX_IMAGE_BYTES = 300 * 1024;
 
 const blankItem = (code) => ({
-  code, model: '', item_type: '', housing: '', diffuser: '', image_path: '',
+  code, make: '', model: '', item_type: '', housing: '', diffuser: '', image_path: '',
   wattages: [], lumens: [], dimensions: [], ccts: [], ips: [],
 });
 
@@ -34,7 +34,7 @@ function firstPick(item, initial) {
   return p;
 }
 
-export default function ItemPicker({ supabase, code, item, initialPick, startEditing = false, onCancel, onDone }) {
+export default function ItemPicker({ supabase, code, item, initialPick, startEditing = false, withMake = false, onCancel, onDone }) {
   const isNew = !item;
   const [form, setForm] = useState(() => (item ? { ...blankItem(code), ...item } : blankItem(code)));
   const [pick, setPick] = useState(() => firstPick(item, initialPick));
@@ -109,6 +109,7 @@ export default function ItemPicker({ supabase, code, item, initialPick, startEdi
     for (const f of VARIANT_FIELDS) if (fm[f.list].length && !pk[f.key]) pk[f.key] = fm[f.list][0];
 
     const payload = {
+      ...(withMake ? { make: clean(fm.make) || null } : {}), // Make: only from the Price Chart
       code: clean(code), model: clean(fm.model), item_type: clean(fm.item_type), housing: clean(fm.housing) || null,
       diffuser: clean(fm.diffuser) || null, image_path: fm.image_path || null,
       wattages: fm.wattages, lumens: fm.lumens, dimensions: fm.dimensions, ccts: fm.ccts, ips: fm.ips,
@@ -124,7 +125,9 @@ export default function ItemPicker({ supabase, code, item, initialPick, startEdi
         ? 'Someone has just created this code. Close this window and pick the code again.'
         : res.error?.code === '42P01' || /costing_items/.test(res.error?.message || '')
           ? 'The product list needs a one-time database update. Please ask your admin to run the "costing items" update in Supabase.'
-          : `Couldn't save: ${res.error?.message || 'please try again'}`;
+          : /make/.test(res.error?.message || '')
+            ? 'Make needs a one-time database update. Please ask your admin to run the "costing items make" update in Supabase.'
+            : `Couldn't save: ${res.error?.message || 'please try again'}`;
       setErr(msg);
       return;
     }
@@ -187,6 +190,7 @@ export default function ItemPicker({ supabase, code, item, initialPick, startEdi
         {isNew && <div className="ip-note">For Wattage, Lumen, Dimension, CCT and IP you can add several choices: type one, press Enter, type the next.</div>}
 
         <div className="ip-grid">
+          {withMake && single('make', 'Make', 'e.g. FRATER')}
           {single('model', 'Model', 'e.g. Caliber', firstRef)}
           {single('item_type', 'Type', 'e.g. LED Weather Proof')}
           {variant(field('wattage'))}

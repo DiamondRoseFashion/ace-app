@@ -355,6 +355,7 @@ export default function PriceChartPage() {
           item={pickerItem}
           initialPick={{ wattage: pickerFor.wattage, lumen: pickerFor.lumen, dimension: pickerFor.dimension, cct: pickerFor.cct, ip: pickerFor.ip, driver: pickerFor.driver }}
           startEditing
+          withMake
           onCancel={() => setPickerFor(null)}
           onDone={() => { setPickerFor(null); load(); }}
         />
