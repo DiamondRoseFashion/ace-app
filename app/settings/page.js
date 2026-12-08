@@ -11,6 +11,8 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabaseClient';
 import Sidebar from '@/components/Sidebar';
 import Icon from '@/components/Icon';
+import FullBackup from '@/components/FullBackup';
+import { MANAGEMENT_ROLES } from '@/lib/dataAccess';
 import ReminderSettings from '@/components/ReminderSettings';
 import OutlookConnect from '@/components/OutlookConnect';
 import { getPref, setPref, notifyMeetingsChanged } from '@/lib/planner';
@@ -136,6 +138,8 @@ export default function SettingsPage() {
     { key: 'calendar', icon: 'calendar', title: 'Calendar & start page', sub: 'Week start, holidays, first page' },
     { key: 'outlook', icon: 'mail', title: 'Outlook', sub: 'Show your meetings in Outlook' },
     { key: 'account', icon: 'lock', title: 'Account & security', sub: 'Password, log out of all devices' },
+    // owner, admin and manager only
+    ...(MANAGEMENT_ROLES.includes(me?.role) ? [{ key: 'backup', icon: 'download', title: 'Backup', sub: 'Download a full copy of all ACE data' }] : []),
   ];
   const current = SECTIONS.find((x) => x.key === section);
 
@@ -204,6 +208,7 @@ export default function SettingsPage() {
         <section className="card set-card"><div className="hint">Loading…</div></section>
       );
       case 'outlook': return <OutlookConnect inline supabase={supabase} />;
+      case 'backup': return MANAGEMENT_ROLES.includes(me?.role) ? <FullBackup supabase={supabase} /> : null;
       case 'account': return (
     <section className="card set-card" aria-label="Account and security">
       <div className="modal-head"><h2>Account &amp; security</h2></div>

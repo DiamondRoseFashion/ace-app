@@ -1218,6 +1218,7 @@ html, body { overscroll-behavior-x: none; }
 .set-ic-calendar { background: linear-gradient(135deg, #3E8E5A, #2E7048); }
 .set-ic-outlook { background: linear-gradient(135deg, #2F6FB3, #1F5594); }
 .set-ic-account { background: linear-gradient(135deg, #5D6B82, #3F4B60); }
+.set-ic-backup { background: linear-gradient(135deg, #2F8F6A, #1E6B4E); }
 .set-title { display: flex; align-items: center; gap: 12px; }
 /* My Projects: Drafts */
 .drafts-card { padding: 0; margin-bottom: 14px; overflow: hidden; }
@@ -1503,3 +1504,7 @@ html[data-splash="skip"] .ace-splash, html:not([data-splash]) .ace-splash { disp
 .pc-history-row > td { white-space: normal; }
 .pc-bigsearch { width: 100%; margin: -10px 0 14px; }
 .pc-del-q { display: block; font-size: 11px; font-weight: 700; color: var(--err); text-align: center; margin-bottom: 4px; }
+/* Settings → Backup */
+.fb-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.fb-row > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 260px; }
+.fb-row > div span { font-size: 13px; color: var(--muted); }
