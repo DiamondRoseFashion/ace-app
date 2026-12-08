@@ -81,6 +81,7 @@ export default function PriceChartPage() {
   const [src, setSrc] = useState({ items: [], catalog: [], purchases: [] });
   const [urls, setUrls] = useState({}); // image path → signed link
   const [filters, setFilters] = useState({});
+  const [search, setSearch] = useState(''); // searches every column (and the purchase history)
   const [openKey, setOpenKey] = useState(null); // product whose history is open
   const [buyForm, setBuyForm] = useState(blankBuy);
   const [formFor, setFormFor] = useState(null); // 'new' | a hand-added product
@@ -133,13 +134,25 @@ export default function PriceChartPage() {
 
   const shown = useMemo(() => {
     const active = Object.entries(filters).filter(([, v]) => v.trim());
-    if (!active.length) return products;
-    return products.filter((p) => active.every(([k, v]) => {
-      const val = k === 'price' ? (p.price === null ? '' : `${p.currency} ${money(Number(p.price))} ${p.price}`) : String(p[k] || '');
-      return val.toLowerCase().includes(v.trim().toLowerCase());
-    }));
-  }, [products, filters]);
-  const anyFilter = Object.values(filters).some((v) => v.trim());
+    // every word typed in the big search box must appear somewhere in the product
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!active.length && !words.length) return products;
+    const priceOf = (p) => (p.price === null ? '' : `${p.currency} ${money(Number(p.price))} ${p.price}`);
+    return products.filter((p) => {
+      const colsOk = active.every(([k, v]) => {
+        const val = k === 'price' ? priceOf(p) : String(p[k] || '');
+        return val.toLowerCase().includes(v.trim().toLowerCase());
+      });
+      if (!colsOk || !words.length) return colsOk;
+      const all = [
+        p.sl, ...COLS.map((c) => p[c.k]), p.description, priceOf(p),
+        ...p.history.flatMap((h) => [h.ref, h.project]),
+      ].join(' ').toLowerCase();
+      return words.every((w) => all.includes(w));
+    });
+  }, [products, filters, search]);
+  const nActive = Object.values(filters).filter((v) => v.trim()).length + (search.trim() ? 1 : 0);
+  const anyFilter = nActive > 0;
 
   function toggleHistory(key) {
     setErr('');
@@ -217,10 +230,19 @@ export default function PriceChartPage() {
           </div>
         </div>
 
+        <input
+          type="text"
+          className="pc-bigsearch"
+          placeholder="Search every column…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          aria-label="Search the item list"
+        />
+
         <div className="card pc-card">
           <div className="pc-top">
             <span className="pc-count">{shown.length} of {products.length} product{products.length === 1 ? '' : 's'}</span>
-            {anyFilter && <button type="button" className="td-link" onClick={() => setFilters({})}>Clear filters</button>}
+            {anyFilter && <button type="button" className="td-link" onClick={() => { setFilters({}); setSearch(''); }}>Clear filters ({nActive})</button>}
             <span className="pc-hint">Every product used in a costing sheet is added here by itself and kept.</span>
           </div>
           {err && <div className="notice err" style={{ margin: '0 0 12px' }}>{err}</div>}
