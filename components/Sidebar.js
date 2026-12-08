@@ -91,7 +91,7 @@ export default function Sidebar({ active, bell = true }) {
     { key: 'new-project', href: '/new-project', label: 'New Project', icon: 'newProject' },
     { key: 'support', href: '/support', label: 'Support', icon: 'support' },
     ...(todoOn ? [{ key: 'todo', href: '/todo', label: 'To-Do', icon: 'todo' }] : []), // only people given To-Do access
-    ...(priceOn ? [{ key: 'price-chart', href: '/price-chart', label: 'Price Chart', icon: 'priceChart' }] : []),
+    ...(priceOn ? [{ key: 'price-chart', href: '/price-chart', label: 'Item List', icon: 'priceChart' }] : []),
     { key: 'planner', href: '/planner', label: 'Meetings', icon: 'meetings' },
     { key: 'calendar', href: '/calendar', label: 'Calendar', icon: 'calendar' },
     { key: 'profile', href: '/profile', label: 'My Profile', icon: 'profile' },

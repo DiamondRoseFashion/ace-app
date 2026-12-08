@@ -1,6 +1,6 @@
 'use client';
 
-// Price Chart (sidebar): every product with the same headings as the
+// Item List (sidebar): every product with the same headings as the
 // costing item pop-up – Make, Code, Model, Type, Wattage, Lumen,
 // Dimension, CCT, Housing, Diffuser, IP, LED Driver, Image, Description –
 // and its Price. Each product has a Purchase history (Date, Quotation
@@ -93,7 +93,7 @@ export default function PriceChartPage() {
     // re-check every costing sheet so no product is ever missed
     if (sync) {
       const { error } = await supabase.rpc('price_chart_sync');
-      if (error) setErr('The Price Chart needs a one-time database update ("price chart capture"). Please ask your admin.');
+      if (error) setErr('The Item List needs a one-time database update ("price chart capture"). Please ask your admin.');
     }
     const [it, cat, bu] = await Promise.all([
       fetchAll(() => supabase.from('price_chart_items').select('*').order('created_at')),
@@ -158,7 +158,7 @@ export default function PriceChartPage() {
       ...link, purchase_date: buyForm.purchase_date || null, quotation_ref: txt(buyForm.quotation_ref), unit_rate, qty,
     });
     setBusy(false);
-    if (error) { setErr(/product_key|constraint/i.test(error.message) ? 'The Price Chart needs a one-time database update ("price chart details"). Please ask your admin.' : `Couldn't add: ${error.message}`); return; }
+    if (error) { setErr(/product_key|constraint/i.test(error.message) ? 'The Item List needs a one-time database update ("price chart details"). Please ask your admin.' : `Couldn't add: ${error.message}`); return; }
     setBuyForm(blankBuy());
     load();
   }
@@ -189,8 +189,8 @@ export default function PriceChartPage() {
   if (state !== 'ok') {
     const text = {
       loading: 'Loading…',
-      denied: 'The Price Chart is not turned on for your account. Please ask your admin.',
-      missing: 'The Price Chart needs a one-time database update. Please ask your admin to run the "price chart" update in Supabase.',
+      denied: 'The Item List is not turned on for your account. Please ask your admin.',
+      missing: 'The Item List needs a one-time database update. Please ask your admin to run the "price chart" update in Supabase.',
     }[state];
     return (
       <div className="shell">
@@ -209,8 +209,8 @@ export default function PriceChartPage() {
       <div className="main">
         <div className="page-header">
           <div>
-            <div className="eyebrow">Price Chart</div>
-            <h1 style={{ fontSize: 28, marginTop: 4 }}>Price Chart</h1>
+            <div className="eyebrow">Item List</div>
+            <h1 style={{ fontSize: 28, marginTop: 4 }}>Item List</h1>
           </div>
           <div className="header-actions">
             <button type="button" className="btn btn-primary" onClick={() => { setErr(''); setFormFor('new'); }}>＋ Add product</button>
@@ -416,7 +416,7 @@ function ProductForm({ supabase, product, imageUrl, onCancel, onSaved }) {
     setSaving(false);
     if (res.error) {
       setErr(/column|item_type|schema/i.test(res.error.message)
-        ? 'The Price Chart needs a one-time database update ("price chart details"). Please ask your admin.'
+        ? 'The Item List needs a one-time database update ("price chart details"). Please ask your admin.'
         : `Couldn't save: ${res.error.message}`);
       return;
     }
@@ -436,7 +436,7 @@ function ProductForm({ supabase, product, imageUrl, onCancel, onSaved }) {
         <div className="modal-head">
           <div>
             <h2>{product ? 'Edit item' : 'Add product'}</h2>
-            {product?.source === 'sheet' && <div className="ip-code">From the costing sheets · changes here stay on the Price Chart only</div>}
+            {product?.source === 'sheet' && <div className="ip-code">From the costing sheets · changes here stay on the Item List only</div>}
           </div>
           <button type="button" className="reminder-x" aria-label="Close" onClick={onCancel} disabled={saving}>✕</button>
         </div>
