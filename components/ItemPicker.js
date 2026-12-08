@@ -104,13 +104,15 @@ export default function ItemPicker({ supabase, code, item, initialPick, startEdi
       if (v) { fm = { ...fm, [f.list]: addTo(fm[f.list], v) }; pk[f.key] = v; }
     }
     const clean = (s) => String(s || '').trim();
+    const newCode = withMake ? clean(fm.code) : clean(code); // Code can be changed from the Item List
+    if (!newCode) { setErr('Please enter the Code.'); setEditing(true); return; }
     if (!clean(fm.model)) { setErr('Please enter the Model.'); setEditing(true); return; }
     if (!clean(fm.item_type)) { setErr('Please enter the Type.'); setEditing(true); return; }
     for (const f of VARIANT_FIELDS) if (fm[f.list].length && !pk[f.key]) pk[f.key] = fm[f.list][0];
 
     const payload = {
       ...(withMake ? { make: clean(fm.make) || null } : {}), // Make: only from the Price Chart
-      code: clean(code), model: clean(fm.model), item_type: clean(fm.item_type), housing: clean(fm.housing) || null,
+      code: newCode, model: clean(fm.model), item_type: clean(fm.item_type), housing: clean(fm.housing) || null,
       diffuser: clean(fm.diffuser) || null, image_path: fm.image_path || null,
       wattages: fm.wattages, lumens: fm.lumens, dimensions: fm.dimensions, ccts: fm.ccts, ips: fm.ips,
       updated_at: new Date().toISOString(),
@@ -121,7 +123,9 @@ export default function ItemPicker({ supabase, code, item, initialPick, startEdi
       : await supabase.from('costing_items').insert(payload).select('*').maybeSingle();
     setSaving(false);
     if (res.error || !res.data) {
-      const msg = res.error?.code === '23505'
+      const msg = res.error?.code === '23505' && withMake
+        ? `The code "${newCode}" is already in the product list. Please use a different code.`
+        : res.error?.code === '23505'
         ? 'Someone has just created this code. Close this window and pick the code again.'
         : res.error?.code === '42P01' || /costing_items/.test(res.error?.message || '')
           ? 'The product list needs a one-time database update. Please ask your admin to run the "costing items" update in Supabase.'
@@ -191,6 +195,7 @@ export default function ItemPicker({ supabase, code, item, initialPick, startEdi
 
         <div className="ip-grid">
           {withMake && single('make', 'Make', 'e.g. FRATER')}
+          {withMake && single('code', 'Code', 'e.g. WPCA-030')}
           {single('model', 'Model', 'e.g. Caliber', firstRef)}
           {single('item_type', 'Type', 'e.g. LED Weather Proof')}
           {variant(field('wattage'))}
