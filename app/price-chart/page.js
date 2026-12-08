@@ -22,6 +22,7 @@ import { fmtDate } from '@/lib/dates';
 import { shrinkToLimit } from '@/lib/shrinkImage';
 import { LED_DRIVERS, buildDescription } from '@/lib/costingItems';
 import { buildProducts } from '@/lib/priceChart';
+import { planCatalog, saveCatalog, catalogError } from '@/lib/catalogSync';
 
 const BUCKET = 'costing-images';
 
@@ -197,6 +198,8 @@ export default function PriceChartPage() {
       res = await supabase.from('costing_items').delete().eq('id', p.catalogId);
     } else {
       res = await supabase.from('price_chart_items').delete().eq('id', p.id);
+      const usedBySheet = src.items.some((x) => x.source === 'sheet' && !x.deleted_at && String(x.code || '').trim().toLowerCase() === String(p.code || '').trim().toLowerCase());
+      if (!res.error && p.catalogId && !usedBySheet) await supabase.from('costing_items').delete().eq('id', p.catalogId);
     }
     const { error } = res;
     if (error && /deleted_at|deleted_by/.test(error.message)) {
@@ -381,6 +384,7 @@ export default function PriceChartPage() {
         <ProductForm
           supabase={supabase}
           product={formFor === 'new' ? null : formFor}
+          catalog={src.catalog}
           imageUrl={formFor !== 'new' && formFor.image_path ? urls[formFor.image_path] : ''}
           onCancel={() => setFormFor(null)}
           onSaved={() => { setFormFor(null); load(); }}
@@ -403,7 +407,7 @@ export default function PriceChartPage() {
 }
 
 // Add / edit a product by hand
-function ProductForm({ supabase, product, imageUrl, onCancel, onSaved }) {
+function ProductForm({ supabase, product, catalog, imageUrl, onCancel, onSaved }) {
   const [form, setForm] = useState(() => (product
     ? { ...blankForm, ...Object.fromEntries(Object.keys(blankForm).map((k) => [k, product[k] ?? ''])), price: product.ownPrice ?? '' }
     : blankForm));
@@ -444,20 +448,45 @@ function ProductForm({ supabase, product, imageUrl, onCancel, onSaved }) {
   async function save() {
     const price = parseNum(form.price);
     if (Number.isNaN(price)) { setErr('The price isn\'t a valid number.'); return; }
+    const mode = product?.source === 'sheet' ? 'sheet' : 'manual';
+    if (mode === 'manual' && !txt(form.code)) { setErr('Please enter the Code. It is how this product appears in the costing sheet Code list.'); return; }
     if (!txt(form.make) && !txt(form.model) && !txt(form.code)) { setErr('Please fill in at least the Make, Model or Code.'); return; }
+
+    // the matching entry in the costing sheet product list
+    const plan = planCatalog({ catalog, form, oldCode: product?.code, mode, linkId: product?.catalogId });
+    if (plan.conflict) {
+      const c = plan.conflict;
+      setErr(`The code "${txt(form.code)}" is already in the costing sheet product list${c.model || c.item_type ? ` (${[c.model, c.item_type].filter(Boolean).join(', ')})` : ''}. Use Edit on that item, or choose a different Code.`);
+      return;
+    }
+
     const payload = { updated_at: new Date().toISOString(), price, description: txt(desc) };
     for (const k of Object.keys(blankForm)) if (k !== 'price') payload[k] = txt(form[k]);
     setSaving(true); setErr('');
+
+    // a new product: the product-list entry first (so a taken code stops it before anything is saved)
+    if (!product || (mode === 'manual' && plan.action === 'insert')) {
+      const c = await saveCatalog(supabase, plan);
+      if (c.error) { setSaving(false); setErr(catalogError(c.error)); return; }
+      if (mode === 'manual' && c.data?.id) payload.catalog_id = c.data.id; // linked to its product-list entry
+    }
     const res = product
       ? await supabase.from('price_chart_items').update(payload).eq('id', product.id)
       : await supabase.from('price_chart_items').insert(payload);
-    setSaving(false);
     if (res.error) {
-      setErr(/column|item_type|schema/i.test(res.error.message)
+      setSaving(false);
+      setErr(/catalog_id/i.test(res.error.message)
+        ? 'Linking to the costing sheet needs a one-time database update ("item list to costing"). Please ask your admin.'
+        : /column|item_type|schema/i.test(res.error.message)
         ? 'The Item List needs a one-time database update ("price chart details"). Please ask your admin.'
         : `Couldn't save: ${res.error.message}`);
       return;
     }
+    if (product && !(mode === 'manual' && plan.action === 'insert')) {
+      const c = await saveCatalog(supabase, plan);
+      if (c.error) { setSaving(false); setErr(catalogError(c.error)); return; }
+    }
+    setSaving(false);
     onSaved();
   }
 
@@ -474,7 +503,11 @@ function ProductForm({ supabase, product, imageUrl, onCancel, onSaved }) {
         <div className="modal-head">
           <div>
             <h2>{product ? 'Edit item' : 'Add product'}</h2>
-            {product?.source === 'sheet' && <div className="ip-code">From the costing sheets · changes here stay on the Item List only</div>}
+            <div className="ip-code">
+              {product?.source === 'sheet'
+                ? 'From the costing sheets · Make, Model, Type, Housing, Diffuser, Image and new choices also update the costing sheet product list'
+                : 'Also saved in the costing sheet product list, so the Code appears in the costing sheet'}
+            </div>
           </div>
           <button type="button" className="reminder-x" aria-label="Close" onClick={onCancel} disabled={saving}>✕</button>
         </div>

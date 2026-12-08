@@ -250,7 +250,7 @@ export default function CostingSheetPage() {
     setCatalog((list) => [...list.filter((x) => x.id !== saved.id), saved].sort((x, y) => x.code.localeCompare(y.code)));
     setItems((list) => withBlank(list.map((x) => {
       if (x.id !== rowId) return x;
-      const next = { ...x, code: saved.code, model: saved.model || x.model, description, image_path: saved.image_path || '', spec: pick };
+      const next = { ...x, code: saved.code, make: String(x.make || '').trim() ? x.make : (saved.make || x.make), model: saved.model || x.model, description, image_path: saved.image_path || '', spec: pick };
       const p = findProduct(saved.code, description); // a remembered Mfctr's offer for this code + description
       if (p && String(x.offer_price).trim() === '') Object.assign(next, fromProduct(p, { image: false }));
       return next;
