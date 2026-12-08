@@ -184,9 +184,26 @@ export default function PriceChartPage() {
     load();
   }
 
+  // Delete: an item from the costing sheets is hidden (its history is kept,
+  // and it comes back if used in a new costing sheet); one added by hand
+  // or a product-list code not used yet is removed for good.
   async function deleteProduct(p) {
     setBusy(true); setErr('');
-    const { error } = await supabase.from('price_chart_items').delete().eq('id', p.id);
+    let res;
+    if (p.source === 'sheet') {
+      const { data: { user } } = await supabase.auth.getUser();
+      res = await supabase.from('price_chart_items').update({ deleted_at: new Date().toISOString(), deleted_by: user?.id || null }).eq('id', p.id);
+    } else if (p.source === 'catalog') {
+      res = await supabase.from('costing_items').delete().eq('id', p.catalogId);
+    } else {
+      res = await supabase.from('price_chart_items').delete().eq('id', p.id);
+    }
+    const { error } = res;
+    if (error && /deleted_at|deleted_by/.test(error.message)) {
+      setBusy(false); setConfirmDel(null);
+      setErr('Delete needs a one-time database update. Please ask your admin to run the "item list delete" update in Supabase.');
+      return;
+    }
     setBusy(false); setConfirmDel(null);
     if (error) { setErr(`Couldn't delete: ${error.message}`); return; }
     if (openKey === p.key) setOpenKey(null);
@@ -297,6 +314,7 @@ export default function PriceChartPage() {
                         <td className="pc-actions pc-rowbtns">
                           {confirmDel === p.key ? (
                             <>
+                              <span className="pc-del-q">Delete this item?</span>
                               <button type="button" className="btn btn-danger" onClick={() => deleteProduct(p)} disabled={busy}>Yes, delete</button>
                               <button type="button" className="btn btn-ghost" onClick={() => setConfirmDel(null)}>Cancel</button>
                             </>
@@ -308,11 +326,9 @@ export default function PriceChartPage() {
                               <button type="button" className="btn btn-ghost" onClick={() => edit(p)} title="Edit item" aria-label="Edit item">
                                 <Icon name="pencil" size={13} className="ii" />Edit
                               </button>
-                              {p.source === 'manual' && (
-                                <button type="button" className="btn btn-ghost danger-text" onClick={() => { setConfirmDel(p.key); setErr(''); }} title="Delete" aria-label="Delete">
-                                  <Icon name="trash" size={13} className="ii" />Delete
-                                </button>
-                              )}
+                              <button type="button" className="btn btn-ghost danger-text" onClick={() => { setConfirmDel(p.key); setErr(''); }} title="Delete this item" aria-label="Delete">
+                                <Icon name="trash" size={13} className="ii" />Delete
+                              </button>
                             </>
                           )}
                         </td>

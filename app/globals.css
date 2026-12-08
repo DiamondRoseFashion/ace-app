@@ -1502,3 +1502,4 @@ html[data-splash="skip"] .ace-splash, html:not([data-splash]) .ace-splash { disp
 .pc-rowbtns .btn:last-child { margin-bottom: 0; }
 .pc-history-row > td { white-space: normal; }
 .pc-bigsearch { width: 100%; margin: -10px 0 14px; }
+.pc-del-q { display: block; font-size: 11px; font-weight: 700; color: var(--err); text-align: center; margin-bottom: 4px; }
