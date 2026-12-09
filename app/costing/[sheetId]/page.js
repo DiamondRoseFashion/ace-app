@@ -28,14 +28,14 @@ import Icon from '@/components/Icon';
 import ItemPicker from '@/components/ItemPicker';
 import { findItem } from '@/lib/costingItems';
 import {
-  num, calcSheet, money, isBlankItem, emptyItem, emptyDiscount,
+  num, calcSheet, calcItem, markupFor, money, isBlankItem, emptyItem, emptyDiscount,
 } from '@/lib/costing';
 
 const BUCKET = 'costing-images';
 const MAX_IMAGE_BYTES = 300 * 1024; // costing sheet images are stored at 300 KB at most
 const ITEM_KEYS = ['id', 'type', 'qty', 'make', 'model', 'code', 'description', 'image_path', 'make_oem', 'oem_code',
-  'offer_price', 'offer_currency', 'exchange_rate', 'customs_freight', 'markup', 'remarks'];
-const NUM_KEYS = ['qty', 'offer_price', 'exchange_rate', 'customs_freight', 'markup'];
+  'offer_price', 'offer_currency', 'exchange_rate', 'customs_freight', 'markup', 'sell_unit', 'remarks'];
+const NUM_KEYS = ['qty', 'offer_price', 'exchange_rate', 'customs_freight', 'markup', 'sell_unit'];
 const OPTION_KINDS = ['make', 'model', 'code', 'make_oem', 'oem_code'];
 // column widths (px), in table order: Sl, Type, Qty, Make, Code, Model, Description, Image,
 // Make (OEM), OEM Code, Mfctr's Offer, Unit Price, Customs+Freight, Total Unit Price,
@@ -246,9 +246,23 @@ export default function CostingSheetPage() {
     setDirty(true);
     setMsg(null);
   }
+  // Selling U.P typed by hand (sell_unit) wins over Mark up × Total Unit
+  // Price, and the Mark up follows it: U.P ÷ Total Unit Price. Typing a
+  // Mark up again goes back to the automatic U.P.
   function setItem(id, patch) {
-    change(items.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+    change(items.map((it) => {
+      if (it.id !== id) return it;
+      const next = { ...it, ...patch };
+      if ('markup' in patch) next.sell_unit = '';
+      else if (String(next.sell_unit ?? '').trim() !== '') {
+        const c = calcItem(next);
+        const m = markupFor(c.sellUnit, c.totalUnit);
+        if (m) next.markup = m;
+      }
+      return next;
+    }));
   }
+  const [upEdit, setUpEdit] = useState(null); // { id, text } while a U.P box is being typed in
 
   // picked or typed a Code → the item pop-up (create it, or pick its choices)
   function onCode(it, code) {
@@ -566,7 +580,18 @@ export default function CostingSheetPage() {
                       <td className="c-money calc">{money(c.totalUnit)}</td>
                       <td className="c-money calc strong">{money(c.totalPrice)}</td>
                       <td><input className={`cs-in num${badNum(it.markup) ? ' bad' : ''}`} inputMode="decimal" value={it.markup} onChange={(e) => setItem(it.id, { markup: e.target.value })} aria-label={`Row ${idx + 1} mark up`} /></td>
-                      <td className="c-money calc sell">{money(c.sellUnit)}</td>
+                      <td className={`calc sell c-up${c.typedUnit ? ' typed' : ''}`}>
+                        <input
+                          className={`cs-in num${upEdit?.id === it.id && badNum(upEdit.text) ? ' bad' : ''}`}
+                          inputMode="decimal"
+                          value={upEdit?.id === it.id ? upEdit.text : money(c.sellUnit)}
+                          onFocus={() => setUpEdit({ id: it.id, text: c.sellUnit === null ? '' : String(c.sellUnit) })}
+                          onChange={(e) => { setUpEdit({ id: it.id, text: e.target.value }); setItem(it.id, { sell_unit: badNum(e.target.value) ? it.sell_unit : e.target.value }); }}
+                          onBlur={() => setUpEdit(null)}
+                          aria-label={`Row ${idx + 1} selling unit price`}
+                          title={c.typedUnit ? 'Typed by hand: the Mark up follows this price. Type a Mark up to go back to the automatic price.' : 'Mark up × Total Unit Price. Type here to set your own price.'}
+                        />
+                      </td>
                       <td className="c-money calc strong sell">{money(c.sellTotal)}</td>
                       <td className="c-act">
                         {!last && (
@@ -629,7 +654,7 @@ export default function CostingSheetPage() {
             </table>
           </div>
           <div className="hint" style={{ marginTop: 10 }}>
-            Prices are in AED and rounded to fils at each step; the selling U.P is rounded up to a whole number (449.50 → 450). A new row appears as soon as you type in the last one.
+            Prices are in AED and rounded to fils at each step; the selling U.P is rounded up to a whole number (449.50 → 450). You can type your own selling U.P: the Mark up then changes to U.P ÷ Total Unit Price. A new row appears as soon as you type in the last one.
             Picking a Code opens its item: choose the options and press OK to fill Model, Description and Image.
             Dropdown values and offers are shared with everyone when you press Save.
           </div>

@@ -1514,3 +1514,7 @@ html[data-splash="skip"] .ace-splash, html:not([data-splash]) .ace-splash { disp
 .fb-row > div span { font-size: 13px; color: var(--muted); }
 .cs-table .cs-img { display: block; max-width: 80px; margin: 0 auto; }
 .cs-table .cs-img a, .cs-table .cs-img img, .cs-table .cs-drop { width: 100%; max-width: 80px; }
+/* selling U.P: typed in the box, or automatic */
+.cs-table td.c-up { padding: 4px 3px; }
+.cs-table td.c-up .cs-in { font-variant-numeric: tabular-nums; }
+.cs-table td.c-up.typed .cs-in { color: var(--violet); font-weight: 700; }

@@ -291,6 +291,7 @@ html[data-theme="dark"] .pc-history{background:hsl(222 30% 13%)}
 html[data-theme="dark"] .pc-history-title{color:hsl(219 55% 83%)}
 html[data-theme="dark"] .pc-desc-edit textarea{background:hsl(222 30% 13%)}
 html[data-theme="dark"] .pc-del-q{color:hsl(0 51% 69%)}
+html[data-theme="dark"] .cs-table td.c-up.typed .cs-in{color:hsl(284 49% 75%)}
 
 html[data-theme="dark"] .cal-day.out{background:hsl(222 32% 9%)}
 html[data-theme="dark"] .cal-day.out .cal-num{color:hsl(222 12% 45%)}
