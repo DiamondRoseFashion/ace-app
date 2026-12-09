@@ -266,7 +266,7 @@ export default function QuotationPage() {
         fetch('/quotation/letterhead-bottom.png').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null),
         import('@/lib/officeExcel'),
       ]);
-      const name = `Quotation ${form.ref_no || ''} ${form.project_name || ''} ${sheet?.revision || ''}`.replace(/\s+/g, ' ').trim().slice(0, 120);
+      const name = `Quotation ${form.ref_no || ''}`.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim(); // e.g. "Quotation 8677"
       await downloadQuotationExcel({ q: payload(), images, signature, letterhead: { top, bottom }, filename: `${name || 'Quotation'}.xlsx` });
     } catch (e) {
       setMsg({ ok: false, text: `The Excel file couldn't be made: ${e.message || 'please try again'}.` });
@@ -304,7 +304,7 @@ export default function QuotationPage() {
       const blob = new Blob([bytes], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      const name = `Quotation ${form.ref_no || ''} ${form.project_name || ''} ${sheet?.revision || ''}`.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
+      const name = `Quotation ${form.ref_no || ''}`.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim(); // e.g. "Quotation 8677"
       a.href = url;
       a.download = `${name || 'Quotation'}.pdf`;
       document.body.appendChild(a);

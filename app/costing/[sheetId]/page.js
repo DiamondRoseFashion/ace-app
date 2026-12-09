@@ -378,7 +378,7 @@ export default function CostingSheetPage() {
       const { downloadCostingExcel } = await import('@/lib/officeExcel');
       await downloadCostingExcel({
         head, items: rows, discBuy, discSell, note, images,
-        filename: `Costing ${head.quotation_no || ''} ${head.project_name || ''} ${head.revision || ''}`.replace(/\s+/g, ' ').trim().slice(0, 120) + '.xlsx',
+        filename: `${`Costing ${head.quotation_no || ''}`.replace(/\s+/g, ' ').trim()}.xlsx`, // e.g. "Costing 8677.xlsx"
       });
     } catch (e) {
       setMsg({ ok: false, text: `The Excel file couldn't be made: ${e.message || 'please try again'}.` });
