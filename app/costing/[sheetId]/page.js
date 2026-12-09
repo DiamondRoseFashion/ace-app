@@ -619,7 +619,7 @@ export default function CostingSheetPage() {
             </table>
           </div>
           <div className="hint" style={{ marginTop: 10 }}>
-            Prices are in AED and rounded to fils at each step. A new row appears as soon as you type in the last one.
+            Prices are in AED and rounded to fils at each step; the selling U.P is rounded up to a whole number (449.50 → 450). A new row appears as soon as you type in the last one.
             Picking a Code opens its item: choose the options and press OK to fill Model, Description and Image.
             Dropdown values and offers are shared with everyone when you press Save.
           </div>
