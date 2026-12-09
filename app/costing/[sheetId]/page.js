@@ -40,8 +40,19 @@ const OPTION_KINDS = ['make', 'model', 'code', 'make_oem', 'oem_code'];
 // column widths (px), in table order: Sl, Type, Qty, Make, Code, Model, Description, Image,
 // Make (OEM), OEM Code, Mfctr's Offer, Unit Price, Customs+Freight, Total Unit Price,
 // Total Price, Mark up, U.P, T.P, Remarks, row buttons
-const COL_WIDTHS = [44, 74, 66, 124, 172, 124, 260, 98, 124, 120, 156, 100, 84, 104, 116, 76, 104, 116, 170, 78];
+// share of the page each column gets (the table fills the card width, so no
+// sideways scrolling on a normal screen). Remarks is hidden on this page
+// (still saved and still in the Excel download).
+const COL_WIDTHS = [30, 60, 44, 90, 110, 95, 210, 90, 85, 85, 118, 78, 56, 78, 88, 52, 78, 90, 30];
+const COL_TOTAL = COL_WIDTHS.reduce((x, y) => x + y, 0);
 const key = (s) => String(s || '').trim().toLowerCase();
+
+// the description box grows to show all of its text (never cut short)
+function growDesc(el) {
+  if (!el || (typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content'))) return;
+  el.style.height = 'auto';
+  el.style.height = `${el.scrollHeight + 2}px`;
+}
 
 // Supabase hands back at most 1000 rows at a time: fetch every page
 async function fetchAll(make) {
@@ -450,8 +461,8 @@ export default function CostingSheetPage() {
           </div>
 
           <div className="cs-scroll">
-            <table className="cs-table" style={{ width: COL_WIDTHS.reduce((x, y) => x + y, 0) }}>
-              <colgroup>{COL_WIDTHS.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
+            <table className="cs-table">
+              <colgroup>{COL_WIDTHS.map((w, i) => <col key={i} style={{ width: `${((w / COL_TOTAL) * 100).toFixed(3)}%` }} />)}</colgroup>
               <thead>
                 <tr>
                   <th rowSpan={2} className="c-sl">Sl No</th>
@@ -468,7 +479,6 @@ export default function CostingSheetPage() {
                   <th colSpan={4} className="grp buy">Buying Cost</th>
                   <th rowSpan={2} className="c-num">Mark up</th>
                   <th colSpan={2} className="grp sell">Selling Cost</th>
-                  <th rowSpan={2} className="c-rem">Remarks</th>
                   <th rowSpan={2} className="c-act"><span className="sr-only">Row actions</span></th>
                 </tr>
                 <tr>
@@ -507,6 +517,7 @@ export default function CostingSheetPage() {
                           id={`desc-${it.id}`}
                           className="cs-in cs-desc"
                           rows={3}
+                          ref={growDesc}
                           value={it.description}
                           onChange={(e) => setItem(it.id, { description: e.target.value })}
                           onBlur={() => onDescriptionBlur(it)}
@@ -557,7 +568,6 @@ export default function CostingSheetPage() {
                       <td><input className={`cs-in num${badNum(it.markup) ? ' bad' : ''}`} inputMode="decimal" value={it.markup} onChange={(e) => setItem(it.id, { markup: e.target.value })} aria-label={`Row ${idx + 1} mark up`} /></td>
                       <td className="c-money calc sell">{money(c.sellUnit)}</td>
                       <td className="c-money calc strong sell">{money(c.sellTotal)}</td>
-                      <td><textarea className="cs-in cs-rem" rows={2} value={it.remarks} onChange={(e) => setItem(it.id, { remarks: e.target.value })} aria-label={`Row ${idx + 1} remarks`} /></td>
                       <td className="c-act">
                         {!last && (
                           <div className="cs-rowbtns">
@@ -584,7 +594,7 @@ export default function CostingSheetPage() {
                   <td className="c-num cs-muted" title="Overall mark up = Total ÷ Total Cost">{calc.totalCost ? `×${(calc.totalSell / calc.totalCost).toFixed(2)}` : ''}</td>
                   <td className="lbl">Total :</td>
                   <td className="c-money strong">{money(calc.totalSell)}</td>
-                  <td colSpan={2} />
+                  <td />
                 </tr>
                 {Array.from({ length: discRows }, (_, i) => (
                   <tr key={`d${i}`} className="cs-disc">
@@ -592,20 +602,20 @@ export default function CostingSheetPage() {
                     <td className="c-money">{discBuy[i] ? `− ${money(calc.buyLines[i])}` : ''}</td>
                     <td colSpan={2}>{discSell[i] && <DiscountEdit d={discSell[i]} onChange={(p) => setDisc('sell', i, p)} onRemove={() => removeDisc('sell', i)} canRemove={discSell.length > 1 || String(discSell[i].value).trim() !== ''} />}</td>
                     <td className="c-money">{discSell[i] ? `− ${money(calc.sellLines[i])}` : ''}</td>
-                    <td colSpan={2} />
+                    <td />
                   </tr>
                 ))}
                 <tr className="cs-adddisc">
                   <td colSpan={4}><button type="button" className="td-link" onClick={() => addDisc('buy')}>＋ Add special discount (buying)</button></td>
                   <td colSpan={3}><button type="button" className="td-link" onClick={() => addDisc('sell')}>＋ Add special discount (selling)</button></td>
-                  <td colSpan={2} />
+                  <td />
                 </tr>
                 <tr className="cs-gross">
                   <td colSpan={3} className="lbl">Gross :</td>
                   <td className="c-money strong">{money(calc.grossBuy)}</td>
                   <td colSpan={2} className="lbl">Gross :</td>
                   <td className="c-money strong">{money(calc.grossSell)}</td>
-                  <td colSpan={2} />
+                  <td />
                 </tr>
                 <tr className="cs-profit">
                   <td colSpan={3} className="lbl">Gross Profit :</td>
@@ -613,7 +623,7 @@ export default function CostingSheetPage() {
                     AED {money(calc.grossProfit)}
                     {calc.profitPercent !== null && <small> ({calc.profitPercent.toFixed(1)}% of selling gross)</small>}
                   </td>
-                  <td colSpan={2} />
+                  <td />
                 </tr>
               </tfoot>
             </table>
